@@ -3,13 +3,13 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-class MemoryCreate(BaseMedol):
+class MemoryCreate(BaseModel):
     content: str = Field(min_length=1)
     category: str = "general"
     user_id: str = "default"
 
 
-class MemoryUpdate(BaseMode):
+class MemoryUpdate(BaseModel):
     content: str | None = Field(default=None, min_length=1)
     category: str | None = None
 
