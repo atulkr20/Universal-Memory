@@ -1,0 +1,26 @@
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+class MemoryCreate(BaseMedol):
+    content: str = Field(min_length=1)
+    category: str = "general"
+    user_id: str = "default"
+
+
+class MemoryUpdate(BaseMode):
+    content: str | None = Field(default=None, min_length=1)
+    category: str | None = None
+
+class MemoryRead(BaseModel):
+    id: uuid.UUID
+    user_id: str
+    content: str
+    category: str
+    status: str
+    superseded_by: uuid.UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
