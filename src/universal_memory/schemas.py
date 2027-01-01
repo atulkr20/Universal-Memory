@@ -24,3 +24,9 @@ class MemoryRead(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+class ImportSummary(BaseModel):
+    source: str
+    imported_conversations: int
+    skipped_conersations: int
+    importd_messages: int

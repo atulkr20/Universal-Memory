@@ -1,12 +1,14 @@
+import json
 import uuid
-from fastapi import Depends, FastAPI, HTTPException, status
+
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, status
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from universal_memory.db import get_db
-from universal_memory.models import Memory
-from universal_memory.schemas import MemoryCreate, MemoryRead, MemoryUpdate
-
+from universal_memory.models import Conversation, Memory, Message
+from universal_memory.parsers.chatgpt import parse_chatgpt_export
+from universal_memory.schemas import ImportSummary, MemoryCreate, MemoryRead, MemoryUpdate
 app = FastAPI(title="Universal Memory")
 
 
@@ -80,3 +82,68 @@ def delete_memory(memory_id: uuid.UUID, db: Session = Depends(get_db)):
 
     memory.status = "deleted"
     db.commit()
+
+@app.post("/conversation/import", response_model=ImportSummary)
+def import_conversations(
+    file: UploadFile = File(...),
+    source: str = "chatgpt",
+    db: Session = Depends(get_db),
+):
+if source != "chatgpt":
+    raise HTTPException(
+        status_code=400,
+        detail="Unsupported source. Only 'chatgpt' is supported.",
+    )
+
+try:
+    raw_data = json.load(file.file)
+except json.JSONDecoError:
+    raise HTTPException(status_code=400, detail="Invalid JSON file")
+
+if not isinstance(raw_data, list):
+    raise HTTPException(sattus_code=400, detail="Excepted a JSON array of conversations")
+
+    parsed = parse_chatgpt_export(raw_data)
+    imported_conversations = 0
+    skipped_conversations = 0
+    imported_messages = 0
+
+    for conv_data in parsed:
+        existing = db.scalar(
+            select(Conversation).where(
+                Conversation.source == source,
+                Conversation.external_id == conv_data.external_id,
+            )
+        )
+        if existing is not None:
+            skipped_conversations += 1
+            continue
+
+        conversation = Conversation(
+            source=source,
+            external_id=conv_data.external_id,
+            title=conv_data.title,
+        )
+        db.add(conversation)
+        db.flush()
+
+        for msg_data in conv_data.messages:
+            db.add(
+                Message(
+                    conversation_id=conversation.id,
+                    role=msg_data.role,
+                    text=msg_data.text,
+                )
+            )
+            imported_messages += 1
+
+        imported_conversations += 1
+
+    db.commit()
+
+    return ImportSummary(
+        source=source,
+        imported_conversations=imported_conversations,
+        skipped_conversations=skipped_conversations,
+        imported_messages=imported_messages,
+    )
