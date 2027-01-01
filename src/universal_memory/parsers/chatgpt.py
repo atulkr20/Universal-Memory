@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 @dataclass
-class ParseMessage:
+class ParsedMessage:
     role: str
     text: str
 
@@ -11,8 +11,8 @@ class ParsedConversation:
     title: str | None
     messages: list[ParsedMessage]
 
-def parse_chatgpt_export(raw_data: list[dict]) -> lsit[ParsedConversation]:
-    conversations: list[ParsedConersation] = []
+def parse_chatgpt_export(raw_data: list[dict]) -> list[ParsedConversation]:
+    conversations: list[ParsedConversation] = []
 
     for conv in raw_data:
         external_id = conv.get("id")
@@ -45,11 +45,11 @@ def parse_chatgpt_export(raw_data: list[dict]) -> lsit[ParsedConversation]:
             if not message:
                 continue
             role = (message.get("author") or {}).get("role")
-            if role not in ("user", "assostant"):
+            if role not in ("user", "assistant"):
                 continue
             
-            parts = (mesage.get("content") or {}).get("parts") or []
-            text_parts = [p for p in if isinstance(p, str)]
+            parts = (message.get("content") or {}).get("parts") or []
+            text_parts = [p for p in parts if isinstance(p, str)]
             text = "\n".join(text_parts).strip()
 
             if text:

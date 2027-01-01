@@ -83,25 +83,25 @@ def delete_memory(memory_id: uuid.UUID, db: Session = Depends(get_db)):
     memory.status = "deleted"
     db.commit()
 
-@app.post("/conversation/import", response_model=ImportSummary)
+@app.post("/conversations/import", response_model=ImportSummary)
 def import_conversations(
     file: UploadFile = File(...),
     source: str = "chatgpt",
     db: Session = Depends(get_db),
 ):
-if source != "chatgpt":
-    raise HTTPException(
-        status_code=400,
-        detail="Unsupported source. Only 'chatgpt' is supported.",
-    )
+    if source != "chatgpt":
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported source. Only 'chatgpt' is supported.",
+        )
 
-try:
-    raw_data = json.load(file.file)
-except json.JSONDecoError:
-    raise HTTPException(status_code=400, detail="Invalid JSON file")
+    try:
+        raw_data = json.load(file.file)
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="Invalid JSON file")
 
-if not isinstance(raw_data, list):
-    raise HTTPException(sattus_code=400, detail="Excepted a JSON array of conversations")
+    if not isinstance(raw_data, list):
+        raise HTTPException(status_code=400, detail="Expected a JSON array of conversations")
 
     parsed = parse_chatgpt_export(raw_data)
     imported_conversations = 0
