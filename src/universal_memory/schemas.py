@@ -28,5 +28,5 @@ class MemoryRead(BaseModel):
 class ImportSummary(BaseModel):
     source: str
     imported_conversations: int
-    skipped_conersations: int
-    importd_messages: int
+    skipped_conversations: int
+    imported_messages: int
