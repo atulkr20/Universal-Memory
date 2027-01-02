@@ -1,5 +1,5 @@
 from openai import OpenAI
-from pydantic import BaseMdodel
+from pydantic import BaseModel
 
 from universal_memory.config import settings
 
@@ -36,31 +36,30 @@ def format_transcript(messages: list[tuple[str, str]]) -> str:
 def extract_memories(
     messages: list[tuple[str, str]],
     client: OpenAI | None = None,
+) -> list[ExtractedMemory]:
+    if not messages:
+        return []
 
-) -> list[Extractedmemory]:
-if not messages:
-    return []
+    if client is None:
+        if not settings.llm_api_key:
+            raise RuntimeError("LLM_API_KEY is not configured in .env")
+        client = OpenAI(
+            api_key=settings.llm_api_key,
+            base_url=settings.llm_base_url,
+        )
 
- if client is None:
-    if not settings.lm_api_key:
-        raise RuntimeError("LLM_API_KEY is not configured in .env")
-    client = openAI(
-        api_key=settings.llm_api_key,
-        base_url=settings.llm_base_url,
+    transcript = format_transcript(messages)
+
+    response = client.chat.completions.create(
+        model=settings.llm_model,
+        temperature=0,
+        response_format={"type": "json_object"},
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": transcript},
+        ],
     )
 
-transcript = format_transcript(messages)
-
-response = client.chat.completions.create(
-    model=settings.llm_model,
-    temperature=0,
-    response_format={"type": "json_object"},
-    messages=[
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": transcript},
-    ],
-)
-
-raw_json = response.choices[0].message.content or "{}"
-result = ExtractionResult.model_alidate_json(raw_json)
-return result.memories
+    raw_json = response.choices[0].message.content or "{}"
+    result = ExtractionResult.model_validate_json(raw_json)
+    return result.memories

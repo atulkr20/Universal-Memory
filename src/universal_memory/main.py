@@ -6,9 +6,11 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from universal_memory.db import get_db
+from universal_memory.extractor import extract_memories
 from universal_memory.models import Conversation, Memory, Message
 from universal_memory.parsers.chatgpt import parse_chatgpt_export
 from universal_memory.schemas import ImportSummary, MemoryCreate, MemoryRead, MemoryUpdate
+
 app = FastAPI(title="Universal Memory")
 
 
@@ -147,3 +149,49 @@ def import_conversations(
         skipped_conversations=skipped_conversations,
         imported_messages=imported_messages,
     )
+
+
+def get_llm_client():
+    return None
+
+
+@app.post("/conversations/{conversation_id}/extract", response_model=list[MemoryRead])
+def extract_conversation_memories(
+    conversation_id: uuid.UUID,
+    user_id: str = "default",
+    db: Session = Depends(get_db),
+    llm_client=Depends(get_llm_client),
+):
+    conversation = db.get(Conversation, conversation_id)
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    messages = db.scalars(
+        select(Message).where(Message.conversation_id == conversation_id)
+    ).all()
+
+    transcript = [(m.role, m.text) for m in messages]
+
+    try:
+        extracted = extract_memories(transcript, client=llm_client)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+    source_msg_id = messages[-1].id if messages else None
+    created_memories: list[Memory] = []
+
+    for item in extracted:
+        memory = Memory(
+            user_id=user_id,
+            content=item.content,
+            category=item.category,
+            source_message_id=source_msg_id,
+        )
+        db.add(memory)
+        created_memories.append(memory)
+
+    db.commit()
+    for memory in created_memories:
+        db.refresh(memory)
+
+    return created_memories
