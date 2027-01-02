@@ -30,3 +30,13 @@ class ImportSummary(BaseModel):
     imported_conversations: int
     skipped_conversations: int
     imported_messages: int
+
+class ContextRequest(BaseModel):
+    query: str = Field(min_length=1)
+    user_id: str = "default"
+    top_k: int = Field(default=5, ge=1, le=20)
+
+
+class ContextMatch(BaseModel):
+    memory: MemoryRead
+    score: float

@@ -1,5 +1,14 @@
 import json
 import uuid
+from universal_memory.embeddings import create_embedding
+from universal_memory.schemas import (
+    ContextMatch,
+    ContextRequest,
+    ImportSummary,
+    MemoryCreate,
+    MemoryRead,
+    MemoryUpdate,
+)
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, status
 from sqlalchemy import select, text
@@ -195,3 +204,60 @@ def extract_conversation_memories(
         db.refresh(memory)
 
     return created_memories
+
+def get_embedding_client():
+    return None
+
+
+@app.post("/memories/{memory_id}/embed", response_model=MemoryRead)
+def embed_memory(
+    memory_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    embedding_client=Depends(get_embedding_client),
+):
+    memory = db.get(Memory, memory_id)
+    if memory is None or memory.status == "deleted":
+        raise HTTPException(status_code=404, detail="Memory not found")
+
+    try:
+        memory.embedding = create_embedding(memory.content, client=embedding_client)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+    db.commit()
+    db.refresh(memory)
+    return memory
+
+
+@app.post("/context", response_model=list[ContextMatch])
+def search_context(
+    payload: ContextRequest,
+    db: Session = Depends(get_db),
+    embedding_client=Depends(get_embedding_client),
+):
+    try:
+        query_vector = create_embedding(payload.query, client=embedding_client)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+    distance = Memory.embedding.cosine_distance(query_vector)
+
+    query = (
+        select(Memory, distance.label("distance"))
+        .where(
+            Memory.user_id == payload.user_id,
+            Memory.status == "active",
+            Memory.embedding.is_not(None),
+        )
+        .order_by(distance)
+        .limit(payload.top_k)
+    )
+
+    rows = db.execute(query).all()
+
+    results = []
+    for memory, dist in rows:
+        score = round(1.0 - float(dist), 4)
+        results.append(ContextMatch(memory=memory, score=score))
+
+    return results
