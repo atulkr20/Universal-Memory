@@ -18,7 +18,6 @@ from universal_memory.db import get_db
 from universal_memory.extractor import extract_memories
 from universal_memory.models import Conversation, Memory, Message
 from universal_memory.parsers.chatgpt import parse_chatgpt_export
-from universal_memory.schemas import ImportSummary, MemoryCreate, MemoryRead, MemoryUpdate
 
 app = FastAPI(title="Universal Memory")
 
